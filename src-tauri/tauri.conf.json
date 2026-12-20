@@ -1,0 +1,33 @@
+{
+	"$schema": "https://schema.tauri.app/config/2",
+	"productName": "Google Photos - Rebuild",
+	"version": "1.0.0",
+	"identifier": "com.gp.re",
+	"build": {
+		"devUrl": "http://127.0.0.1:5173",
+		"frontendDist": "../dist",
+		"beforeDevCommand": "npm run vite:dev",
+		"beforeBuildCommand": "npm run vite:build"
+	},
+	"app": {
+		"windows": [
+			{
+				"label": "main",
+				"title": "Google Photos - Rebuild",
+				"width": 1200,
+				"height": 800,
+				"resizable": true,
+				"fullscreen": false,
+				"backgroundColor": "#0f1117"
+			}
+		],
+		"security": {
+			"csp": "default-src 'self' http://tauri.localhost; script-src 'self' http://tauri.localhost; style-src 'self' http://tauri.localhost 'unsafe-inline'; img-src 'self' http://tauri.localhost data: https:; connect-src ipc: http://ipc.localhost https://ipc.localhost 'self' http://tauri.localhost; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self';",
+			"devCsp": null
+		}
+	},
+	"bundle": {
+		"active": false,
+		"icon": ["icons/icon.ico"]
+	}
+}

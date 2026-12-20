@@ -1,0 +1,11 @@
+dist
+release
+data
+node_modules
+target
+src-tauri/target
+src-tauri/gen
+package-lock.json
+Cargo.lock
+*.ico
+*.svg
