@@ -300,9 +300,15 @@ pub fn build_spatula(
 	base64::engine::general_purpose::STANDARD.encode(imek)
 }
 
+pub const PHOTOS_PKG: &str = "com.google.android.apps.photos";
+/// SHA-1 bytes of the Google Photos signing certificate.
+pub const PHOTOS_CERT_SHA1: [u8; 20] = [
+	0x24, 0xBB, 0x24, 0xC0, 0x5E, 0x47, 0xE0, 0xAE, 0xFA, 0x68,
+	0xA5, 0x8A, 0x76, 0x61, 0x79, 0xD9, 0xB6, 0x13, 0xA6, 0x00,
+];
 /// Spatula for the dgprobe caller (package + cert SHA-1 pinned).
 pub fn build_dgprobe_spatula(secret: &[u8], kbwp_c: u64, kbwp_d: u64, kbwp_f: &[u8]) -> String {
-	build_spatula(DGPROBE_PKG, &DGPROBE_CERT_SHA1, secret, kbwp_c, kbwp_d, kbwp_f)
+	build_spatula(PHOTOS_PKG, &PHOTOS_CERT_SHA1, secret, c, d, f)
 }
 
 // ---------------------------------------------------------------------------
@@ -621,6 +627,19 @@ fn evaluate_flag8(device: &DeviceIdentity) -> i64 {
 	} else {
 		0
 	}
+}
+
+/// Fresh auth-flow result string (base64url). Uses the captured payload with a
+/// fresh header and uuid; swap in a real VM run when one exists.
+pub async fn auth_result(device: &DeviceIdentity) -> Result<String> {
+	let uuid = if device.client_uuid.is_empty() {
+		Uuid::new_v4().to_string()
+	} else {
+		device.client_uuid.clone()
+	};
+	let uuid16 = uuid16_from_str(&uuid)?;
+	let raw = build_token(DEFAULT_DG_RESULT, &uuid16);
+	Ok(token_b64url(&raw))
 }
 
 // ---------------------------------------------------------------------------

@@ -1,0 +1,22 @@
+<Keybox>
+  <DeviceID>REPLACE-ME</DeviceID>
+  <Key algorithm="rsa">
+    <PrivateKey format="pem">-----BEGIN RSA PRIVATE KEY-----
+REPLACE
+-----END RSA PRIVATE KEY-----</PrivateKey>
+    <CertificateChain>
+      <Certificate format="pem" index="0">-----BEGIN CERTIFICATE-----
+REPLACE
+-----END CERTIFICATE-----</Certificate>
+      <Certificate format="pem" index="1">-----BEGIN CERTIFICATE-----
+REPLACE
+-----END CERTIFICATE-----</Certificate>
+      <Certificate format="pem" index="2">-----BEGIN CERTIFICATE-----
+REPLACE
+-----END CERTIFICATE-----</Certificate>
+      <Certificate format="pem" index="3">-----BEGIN CERTIFICATE-----
+REPLACE
+-----END CERTIFICATE-----</Certificate>
+    </CertificateChain>
+  </Key>
+</Keybox>

@@ -12,6 +12,7 @@ const PHOTOS_NATIVE_SCOPES: &str =
 	"openid https://www.googleapis.com/auth/mobileapps.native https://www.googleapis.com/auth/photos.native";
 pub const AUTH_HOST_GOOGLEAPIS: &str = "android.googleapis.com";
 const GOOGLE_PHOTOS_PACKAGE: &str = "com.google.android.apps.photos";
+pub const PHOTOS_PKG: &str = "com.google.android.apps.photos";
 const GOOGLE_PHOTOS_VERSION_CODE: &str = "52841733";
 
 pub fn unix_now() -> i64 {
@@ -148,6 +149,7 @@ fn build_auth_fields(
 	client_sig: &str,
 	service: &str,
 	pkg_version_code: Option<&str>,
+	droidguard_result: Option<&str>,
 ) -> Vec<(String, String)> {
 	let mut fields = vec![
 		("accountType".to_string(), "HOSTED_OR_GOOGLE".to_string()),
@@ -163,8 +165,12 @@ fn build_auth_fields(
 		("google_play_services_version".to_string(), crate::auth::embedded_login::GMS_VERSION_CODE.to_string()),
 		("app".to_string(), app_pkg.to_string()),
 		("client_sig".to_string(), client_sig.to_string()),
+		("app_signature".to_string(), app_signature_b64(device)),
 		("callerPkg".to_string(), crate::auth::embedded_login::GMS_PKG.to_string()),
 		("callerSig".to_string(), crate::auth::embedded_login::GMS_CLIENT_SIG.to_string()),
+		// The account-level device label. Without this Google renders "unknown device".
+		("device_name".to_string(), device.model.clone()),
+		("build_id".to_string(), build_id_from_fingerprint(&device.build_fingerprint)),
 		("build_fingerprint".to_string(), device.build_fingerprint.clone()),
 		("build_brand".to_string(), device.brand.clone()),
 		("build_product".to_string(), device.spoof.clone()),
@@ -175,7 +181,23 @@ fn build_auth_fields(
 	if let Some(ver) = pkg_version_code {
 		fields.push(("pkgVersionCode".to_string(), ver.to_string()));
 	}
+	// Literal "null" is accepted and keeps login alive when no VM result exists.
+	fields.push((
+		"droidguard_result".to_string(),
+		droidguard_result.unwrap_or("null").to_string(),
+	));
 	fields
+}
+
+/// base64 of the raw 20-byte cert SHA-1 — NOT the hex string.
+fn app_signature_b64(device: &DeviceIdentity) -> String {
+	use base64::Engine as _;
+	let hex = device.android_cert();
+	let raw: Vec<u8> = (0..hex.len())
+		.step_by(2)
+		.map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap_or(0))
+		.collect();
+	base64::engine::general_purpose::STANDARD.encode(raw)
 }
 
 pub(crate) async fn post_android_auth(
@@ -285,6 +307,10 @@ pub async fn refresh(email: &str, token: &str, device: &DeviceIdentity) -> Resul
 		device.spoof,
 		build_id_from_fingerprint(&device.build_fingerprint)
 	);
+	let dg = crate::droidguard::auth_result(device).await.unwrap_or_else(|e| {
+		tracing::warn!("droidguard unavailable, sending literal null: {e}");
+		"null".to_string()
+	});
 	let photos_multi = format!("oauth2:{}", PHOTOS_NATIVE_SCOPES);
 	let photos_single = format!("oauth2:{}", SCOPE);
 	let candidates: [(&str, &str, &str, Option<&str>); 3] = [
@@ -310,7 +336,7 @@ pub async fn refresh(email: &str, token: &str, device: &DeviceIdentity) -> Resul
 
 	let mut last_err: Option<anyhow::Error> = None;
 	for (app_pkg, client_sig, service, ver) in candidates {
-		let mut fields = build_auth_fields(device, app_pkg, client_sig, service, ver);
+		let mut fields = build_auth_fields(device, app_pkg, client_sig, service, ver, Some(&dg));
 		if !email.trim().is_empty() {
 			fields.push(("Email".to_string(), email.to_string()));
 		}

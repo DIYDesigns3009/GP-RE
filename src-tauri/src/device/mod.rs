@@ -36,6 +36,7 @@ pub fn device_profiles() -> Vec<DeviceProfile> {
 			model: "Pixel",
 			os_version: "10",
 			sdk_int: 29,
+			androidId: "",
 		},
 		// Pixel XL 1 — marlin (2016, A10)
 		DeviceProfile {
@@ -45,6 +46,7 @@ pub fn device_profiles() -> Vec<DeviceProfile> {
 			model: "Pixel XL",
 			os_version: "10",
 			sdk_int: 29,
+			androidId: "",
 		},
 		// Pixel 2 — walleye (2017, A11)
 		DeviceProfile {
@@ -54,6 +56,7 @@ pub fn device_profiles() -> Vec<DeviceProfile> {
 			model: "Pixel 2",
 			os_version: "11",
 			sdk_int: 30,
+			androidId: "",
 		},
 		// Pixel 5 — redfin (2020, A11)
 		DeviceProfile {
@@ -63,6 +66,7 @@ pub fn device_profiles() -> Vec<DeviceProfile> {
 			model: "Pixel 5",
 			os_version: "12",
 			sdk_int: 32,
+			androidId: "",
 		},
 		// Pixel 7 — panther (2022, A13) — best match for WSA (SDK 33)
 		DeviceProfile {
@@ -72,6 +76,7 @@ pub fn device_profiles() -> Vec<DeviceProfile> {
 			model: "Pixel 7",
 			os_version: "13",
 			sdk_int: 33,
+			androidId: "",
 		},
 		// Pixel 7 Pro — cheetah (2022)
 		DeviceProfile {
@@ -81,6 +86,7 @@ pub fn device_profiles() -> Vec<DeviceProfile> {
 			model: "Pixel 7 Pro",
 			os_version: "13",
 			sdk_int: 33,
+			androidId: "",
 		},
 		// Pixel 8 — shiba (2023). Fingerprint kept A13-era pending verification [O]
 		// (shiba shipped A14; the :13/TQ3A build id is unverified).
@@ -91,6 +97,7 @@ pub fn device_profiles() -> Vec<DeviceProfile> {
 			model: "Pixel 8",
 			os_version: "13",
 			sdk_int: 33,
+			androidId: "",
 		},
 		// Pixel 8 Pro — husky (2023). Fingerprint kept A13-era pending verification [O].
 		DeviceProfile {
@@ -100,6 +107,7 @@ pub fn device_profiles() -> Vec<DeviceProfile> {
 			model: "Pixel 8 Pro",
 			os_version: "13",
 			sdk_int: 33,
+			androidId: "",
 		},
 	]
 }
@@ -109,13 +117,14 @@ pub fn device_profiles() -> Vec<DeviceProfile> {
 /// The devicekey POST on android.googleapis.com gates on the fingerprint being
 /// a certified CTS-approved entry. panther's fingerprint matches the recorded
 /// pair (TQ3A.230901.001 + 2023-09-01).
-pub const DEFAULT_DEVICE_KEY_SPOOF: &str = "panther";
+pub const DEFAULT_DEVICE_KEY_SPOOF: &str = "marlin";
+pub const locale: String
 
 pub fn profile_for(spoof: &str) -> DeviceProfile {
 	device_profiles()
 		.into_iter()
 		.find(|p| p.spoof == spoof)
-		.unwrap_or_else(|| device_profiles()[0].clone())
+		.unwrap_or_else(|| profile_for(DEFAULT_DEVICE_KEY_SPOOF).clone())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -150,6 +159,8 @@ pub struct DeviceIdentity {
 
 impl DeviceIdentity {
 	// Default implementation for DeviceIdentity
+	pub locale: String = "en_US";
+	
 	pub fn default() -> Self {
 		Self {
 			device_id: String::new(),
@@ -301,6 +312,17 @@ impl DeviceIdentity {
 			}
 		}
 	}
+	
+	fn android_id_for(&self, spoof: &str) -> String {
+		// Deterministic per profile: derive from device_id + spoof so a switch
+		// produces a distinct, stable value instead of reusing one across devices.
+		use sha2::{Digest, Sha256};
+		let mut h = Sha256::new();
+		h.update(self.device_id.as_bytes());
+		h.update(b"|");
+		h.update(spoof.as_bytes());
+		hex::encode(&h.finalize()[..8])
+	}
 
 	pub fn set_spoof_with(db_path: &Path, spoof: &str, key: Option<VaultKey>) -> Result<Self> {
 		let conn = Self::open_conn(db_path)?;
@@ -315,7 +337,7 @@ impl DeviceIdentity {
 
 		let mut identity = Self::generate_for(spoof);
 		identity.device_id = ids.0;
-		identity.android_id = Self::dec_android_id(key.as_ref(), &ids.1)?;
+		identity.android_id = identity.android_id_for(spoof);
 		Self::save(&conn, &identity, key.as_ref())?;
 		Ok(identity)
 	}
@@ -509,7 +531,13 @@ impl DeviceIdentity {
 			device_key_secret: String::new(),
 			client_uuid: String::new(),
 			attestation_passed: false,
-			device_id_number: 0,
+			device_id_number: {
+				use sha2::{Digest, Sha256};
+				let mut h = Sha256::new();
+				h.update(device_id.as_bytes());
+				let d = h.finalize();
+				i64::from_be_bytes(d[..8].try_into().unwrap()) & i64::MAX
+			},
 		}
 	}
 
@@ -564,8 +592,8 @@ impl DeviceIdentity {
 	pub fn user_agent(&self) -> String {
 		let build_id = crate::auth::android_auth::build_id_from_fingerprint(&self.build_fingerprint);
 		format!(
-			"com.google.android.apps.photos/52841733 (Linux; U; Android {}; en_US; {}; Build/{}; Cronet/131.0.6778.100) (gzip)",
-			self.os_version, self.model, build_id
+			"com.google.android.apps.photos/52841733 (Linux; U; Android {}; {}; {}; Build/{}; Cronet/131.0.6778.100) (gzip)",
+			self.os_version, self.locale, self.model, build_id
 		)
 	}
 

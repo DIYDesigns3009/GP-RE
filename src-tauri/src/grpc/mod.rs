@@ -1401,6 +1401,23 @@ impl GrpcWebClient {
 	const SEARCH_USER_ITEMS_PATH: &'static str =
 		"/$rpc/social.frontend.photos.data.v1.PhotosFeService/PhotosSearchUserItems";
 
+	pub async fn spatula(&self) -> Option<String> {
+		if let Some(s) = self.spatula_cache.read().await.clone() {
+			return Some(s);
+		}
+		let secret = base64::engine::general_purpose::STANDARD
+			.decode(&self.device.device_key_secret)
+			.ok()?;
+		if secret.is_empty() {
+			return None;
+		}
+		let s = crate::droidguard::build_photos_spatula(
+			&secret, self.device.kbwp_c, self.device.kbwp_d, &self.device.kbwp_f,
+		);
+		*self.spatula_cache.write().await = Some(s.clone());
+		Some(s)
+	},
+	
 	pub fn new(device: DeviceIdentity, access_token: String) -> Self {
 		let http = Client::builder()
 			.tcp_nodelay(true)
@@ -1486,6 +1503,7 @@ impl GrpcWebClient {
 			.header("Content-Range", format!("bytes */{}", file_size))
 			.header("X-Android-Package", "com.google.android.apps.photos")
 			.header("X-Android-Cert", self.device.android_cert())
+			.header("X-Goog-Spatula", spatula.as_deref().unwrap_or(""))
 			.header("User-Agent", self.device.user_agent())
 			.send()
 			.await;
@@ -1669,6 +1687,7 @@ impl GrpcWebClient {
 					.header("X-Goog-Upload-File-Name", &clean_name)
 					.header("X-Android-Package", "com.google.android.apps.photos")
 					.header("X-Android-Cert", self.device.android_cert())
+					.header("X-Goog-Spatula", spatula.as_deref().unwrap_or(""))
 					.header("User-Agent", self.device.user_agent())
 					.body(init_body)
 					.send()
@@ -1716,6 +1735,7 @@ impl GrpcWebClient {
 						.header("Content-Range", &content_range)
 						.header("X-Android-Package", "com.google.android.apps.photos")
 						.header("X-Android-Cert", self.device.android_cert())
+						.header("X-Goog-Spatula", spatula.as_deref().unwrap_or(""))
 						.header("User-Agent", self.device.user_agent())
 						.body(Body::wrap_stream(stream));
 					if use_h3 {
@@ -2202,6 +2222,7 @@ impl GrpcWebClient {
 			.header("Authorization", format!("Bearer {}", self.access_token))
 			.header("X-Android-Package", "com.google.android.apps.photos")
 			.header("X-Android-Cert", self.device.android_cert())
+			.header("X-Goog-Spatula", spatula.as_deref().unwrap_or(""))
 			.header("User-Agent", self.device.user_agent())
 			.body(body)
 			.send()

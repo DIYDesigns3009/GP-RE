@@ -36,6 +36,30 @@ struct AndroidBuildProto {
 	ota_installed: Option<bool>,
 	#[prost(string, optional, tag = "19")]
 	security_patch: Option<String>,
+	#[prost(message, optional, tag = "1")]
+	build: Option<AndroidBuildProto>,
+	#[prost(int64, optional, tag = "2")]
+	last_checkin_msec: Option<i64>,
+	#[prost(message, optional, tag = "3")]
+	cell_operator: Option<CellularOperatorProto>,
+	#[prost(string, repeated, tag = "4")]
+	sim_operator: Vec<String>,
+	#[prost(int32, optional, tag = "5")]
+	roaming: Option<i32>,
+	#[prost(int32, optional, tag = "6")]
+	user_number: Option<i32>,
+	#[prost(message, optional, tag = "8")]
+	device_configuration: Option<DeviceConfigurationProto>,
+}
+
+#[derive(Clone, PartialEq, Message)]
+struct CellularOperatorProto {
+	#[prost(string, optional, tag = "1")]
+	operator_alpha: Option<String>,
+	#[prost(string, optional, tag = "2")]
+	operator_numeric: Option<String>,
+	#[prost(int32, optional, tag = "3")]
+	operator_type: Option<i32>,
 }
 
 #[derive(Clone, PartialEq, Message)]
@@ -140,11 +164,8 @@ fn build_checkin_request(
 		Some((email, token)) => vec![format!("[{}]", email.trim()), token.to_string()],
 		None => vec![String::new()],
 	};
-	let security_patch = if device.sdk_int >= 30 {
-		"2020-10-05"
-	} else {
-		"2019-10-06"
-	};
+	let security_patch = device.security_patch.clone();
+	let build_id = crate::droidguard::build_id_from_fingerprint(&device.build_fingerprint);
 	let mut features = vec![
 		"com.google.android.feature.GOOGLE_BUILD".to_string(),
 		"com.google.android.feature.GOOGLE_EXPERIENCE".to_string(),
@@ -160,13 +181,13 @@ fn build_checkin_request(
 		digest: Some(existing_digest.unwrap_or("").to_string()),
 		checkin: Some(AndroidCheckinProto {
 			build: Some(AndroidBuildProto {
-				id: Some(device.build_fingerprint.clone()),
+				id: Some(build_id),
 				product: Some(device.spoof.clone()),
-				carrier: Some(device.brand.clone()),
-				radio: Some("8996-130361-1905270421".to_string()),
-				bootloader: Some("8996-012001-1908071822".to_string()),
+				carrier: Some("T-Mobile".to_string()),
+				radio: Some(device.radio.clone()),
+				bootloader: Some(device.bootloader.clone()),
 				client: Some("android-google".to_string()),
-				timestamp: Some(1575158400),
+				timestamp: Some(crate::droidguard::now_msec()),
 				google_services: Some(255070000),
 				device: Some(device.spoof.clone()),
 				sdk_version: Some(device.sdk_int),
@@ -174,11 +195,17 @@ fn build_checkin_request(
 				manufacturer: Some(device.manufacturer.clone()),
 				build_product: Some(device.spoof.clone()),
 				ota_installed: Some(false),
-				security_patch: Some(security_patch.to_string()),
+				hardware: Some(device.hardware.clone()),
+				brand: Some(device.brand.clone()),
+				security_patch: Some(security_patch),
 			}),
+			cell_operator: Some(CellularOperatorProto {
+				operator_alpha: Some("T-Mobile".to_string()),
+				operator_numeric: Some("310260".to_string()),
+				operator_type: Some(0),
+			}),
+			sim_operator: vec!["310260".to_string()],
 			last_checkin_msec: Some(0),
-			cell_operator: Some("310260".to_string()),
-			sim_operator: Some("310260".to_string()),
 			roaming: Some("mobile-notroaming".to_string()),
 			user_number: Some(0),
 		}),
